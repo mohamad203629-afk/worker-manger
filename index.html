@@ -154,5 +154,21 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
-</body>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const form = document.getElementById("loginForm");
+  const message = document.getElementById("loginMessage");
+
+  if (!form || !message) {
+    alert("لم يتم العثور على نموذج تسجيل الدخول");
+    return;
+  }
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    message.textContent = "زر تسجيل الدخول يعمل، وتم تحميل الاختبار بنجاح";
+    message.style.color = "green";
+  });
+});
+</script></body>
 </html>

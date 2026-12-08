@@ -88,13 +88,11 @@
 
       if (!currentProfile ||
           !["admin", "tech"].includes(currentProfile.role)) {
-        await supabaseClient.auth.signOut();
-        currentUser = null;
-        currentProfile = null;
         throw new Error("هذا الحساب غير مصرح له بالدخول");
       }
 
       $("loginPassword").value = "";
+
       show($("loginScreen"), false);
       show($("app"), true);
 
@@ -104,6 +102,13 @@
       await loadApplication();
 
     } catch (error) {
+      console.error("Login error:", error);
+
+      await supabaseClient.auth.signOut();
+
+      currentUser = null;
+      currentProfile = null;
+
       message(
         "loginMessage",
         error.message || "تعذر تسجيل الدخول",
@@ -120,11 +125,13 @@
       .single();
 
     if (error) throw error;
+
     currentProfile = data;
   }
 
   async function logout() {
     await supabaseClient.auth.signOut();
+
     currentUser = null;
     currentProfile = null;
     workers = [];
@@ -132,6 +139,7 @@
 
     show($("app"), false);
     show($("loginScreen"), true);
+
     message("loginMessage", "");
   }
 
@@ -184,6 +192,7 @@
 
       fillWorkerOptions();
       fillSiteOptions();
+
       renderWorkers();
       renderDashboard();
       renderSites();
@@ -205,6 +214,7 @@
 
     } catch (error) {
       console.error(error);
+
       if ($("connectionStatus")) {
         $("connectionStatus").textContent =
           "خطأ في الاتصال: " + error.message;
@@ -250,9 +260,11 @@
       if (error) throw error;
 
       $("workerForm").reset();
+
       message("workerMessage", "تمت إضافة العامل بنجاح");
 
       await loadWorkers();
+
       fillWorkerOptions();
       renderWorkers();
       renderDashboard();
@@ -275,7 +287,8 @@
     );
 
     if (!filtered.length) {
-      container.innerHTML = '<p class="empty">لا يوجد عمال حالياً</p>';
+      container.innerHTML =
+        '<p class="empty">لا يوجد عمال حالياً</p>';
       return;
     }
 
@@ -338,15 +351,18 @@
 
   function siteName(id) {
     const site = sites.find(s => String(s.id) === String(id));
+
     if (!site) return "موقع غير معروف";
 
     const index = sites.indexOf(site);
+
     return site.name || site.site_name ||
       site.title || `موقع العمل ${index + 1}`;
   }
 
   function workerName(id) {
     const worker = workers.find(w => String(w.id) === String(id));
+
     return worker ? worker.name : "عامل غير معروف";
   }
 
@@ -408,7 +424,10 @@
 
       if (error) throw error;
 
-      await loadAssignments($("assignmentDate").value || today());
+      await loadAssignments(
+        $("assignmentDate").value || today()
+      );
+
       renderAssignments();
       renderSites();
 
@@ -508,6 +527,7 @@
       const date = $("attendanceDate").value || today();
 
       await loadAssignments(date);
+
       renderAttendance();
 
       if (date === today()) {
@@ -583,6 +603,7 @@
 
   function renderDashboard() {
     const present = assignments.filter(a => a.status === "present");
+
     const hours = assignments.reduce(
       (sum, a) => sum + Number(a.actual_hours || 0), 0
     );
@@ -623,6 +644,7 @@
       ).length;
 
       const target = $("site" + number + "Count");
+
       if (target) target.textContent = count;
     });
   }
@@ -640,8 +662,11 @@
     }
 
     const start = month + "-01";
+
     const [year, monthNumber] = month.split("-").map(Number);
+
     const endDate = new Date(year, monthNumber, 1);
+
     const end = [
       endDate.getFullYear(),
       String(endDate.getMonth() + 1).padStart(2, "0"),
@@ -688,6 +713,8 @@
       if (!ids.length) {
         container.innerHTML =
           '<p class="empty">لا توجد بيانات لهذا الشهر</p>';
+
+        window.currentReport = [];
         return;
       }
 
@@ -743,7 +770,10 @@
     const content = [
       ["العامل", "أيام الحضور", "أيام الغياب", "الساعات"],
       ...rows.map(r => [
-        r.name, r.days, r.absences, r.hours
+        r.name,
+        r.days,
+        r.absences,
+        r.hours
       ])
     ];
 
@@ -781,7 +811,10 @@
         });
 
         const target = $(page + "Page");
-        if (target) target.classList.remove("hidden");
+
+        if (target) {
+          target.classList.remove("hidden");
+        }
 
         document.querySelectorAll(".nav-button").forEach(nav => {
           nav.classList.remove("active");
@@ -798,11 +831,90 @@
 
   function setupEvents() {
     $("loginForm")?.addEventListener("submit", login);
+
     $("logoutButton")?.addEventListener("click", logout);
 
     $("workerForm")?.addEventListener("submit", addWorker);
+
     $("workerSearch")?.addEventListener("input", renderWorkers);
 
     $("assignmentForm")?.addEventListener("submit", addAssignment);
 
     $("attendanceDate")?.addEventListener("change", async () => {
+      const date = $("attendanceDate").value || today();
+
+      try {
+        await loadAssignments(date);
+        renderAttendance();
+
+        if (date === today()) {
+          renderDashboard();
+          renderSites();
+        }
+      } catch (error) {
+        alert("تعذر تحميل الحضور: " + error.message);
+      }
+    });
+
+    $("assignmentDate")?.addEventListener("change", async () => {
+      const date = $("assignmentDate").value || today();
+
+      try {
+        await loadAssignments(date);
+        renderAssignments();
+      } catch (error) {
+        alert("تعذر تحميل التوزيعة: " + error.message);
+      }
+    });
+
+    $("loadReportButton")?.addEventListener("click", loadReport);
+
+    $("exportReportButton")?.addEventListener("click", exportReport);
+
+    $("reportForm")?.addEventListener("submit", event => {
+      event.preventDefault();
+      loadReport();
+    });
+  }
+
+  // =====================================
+  // 14. START APPLICATION
+  // =====================================
+
+  function initializeApp() {
+    if (typeof supabaseClient === "undefined") {
+      console.error("Supabase client is missing");
+
+      message(
+        "loginMessage",
+        "تعذر الاتصال بنظام تسجيل الدخول",
+        true
+      );
+
+      return;
+    }
+
+    setupEvents();
+    setupNavigation();
+
+    show($("app"), false);
+    show($("loginScreen"), true);
+
+    if ($("assignmentDate")) {
+      $("assignmentDate").value = today();
+    }
+
+    if ($("attendanceDate")) {
+      $("attendanceDate").value = today();
+    }
+
+    console.log("Worker Manager initialized successfully");
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initializeApp);
+  } else {
+    initializeApp();
+  }
+
+})();

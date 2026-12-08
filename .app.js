@@ -18,11 +18,10 @@
 
   let currentReport = [];
 
-  const $ = (id) => document.getElementById(id);
+  const $ = id => document.getElementById(id);
 
   const today = () => {
     const d = new Date();
-
     return [
       d.getFullYear(),
       String(d.getMonth() + 1).padStart(2, "0"),
@@ -32,7 +31,7 @@
 
   const currentMonth = () => today().slice(0, 7);
 
-  const escapeHTML = (value) =>
+  const escapeHTML = value =>
     String(value ?? "").replace(/[&<>"']/g, char => ({
       "&": "&amp;",
       "<": "&lt;",
@@ -51,7 +50,6 @@
       }[id];
 
       const parent = $(parentId);
-
       if (!parent) return;
 
       el = document.createElement("p");
@@ -81,30 +79,20 @@
 
   function formatDate(value) {
     if (!value) return "-";
-
     return new Date(value + "T00:00:00").toLocaleDateString("ar");
   }
 
   function getSiteName(site) {
-    return site.name ||
-      site.site_name ||
-      site.title ||
-      "موقع العمل";
+    return site.name || site.site_name || site.title || "موقع العمل";
   }
 
   function workerName(id) {
-    const worker = allWorkers.find(
-      w => String(w.id) === String(id)
-    );
-
+    const worker = allWorkers.find(w => String(w.id) === String(id));
     return worker ? worker.name : "عامل غير معروف";
   }
 
   function siteName(id) {
-    const site = sites.find(
-      s => String(s.id) === String(id)
-    );
-
+    const site = sites.find(s => String(s.id) === String(id));
     return site ? getSiteName(site) : "موقع غير معروف";
   }
 
@@ -123,45 +111,72 @@
   }
 
   // =====================================
-  // 2. AUTHENTICATION
+  // 2. NEW LOGIN SYSTEM
   // =====================================
 
   async function login(event) {
     event.preventDefault();
 
-    const email = $("loginUsername").value.trim().toLowerCase();
-    const password = $("loginPassword").value;
+    const name = $("loginUsername")?.value.trim();
+    const code = $("loginPassword")?.value;
 
-    if (!email || !password) {
-      message(
-        "loginMessage",
-        "أدخل البريد الإلكتروني وكلمة المرور",
-        true
-      );
+    if (!name || !code) {
+      message("loginMessage", "اكتب الاسم ورمز الدخول", true);
       return;
     }
 
-    if (typeof supabaseClient === "undefined") {
-      message(
-        "loginMessage",
-        "تعذر الاتصال بنظام تسجيل الدخول",
-        true
-      );
-      return;
-    }
+    const button = $("loginForm")?.querySelector(
+      'button[type="submit"]'
+    );
 
-    message("loginMessage", "جاري تسجيل الدخول...");
+    if (button) button.disabled = true;
+
+    message("loginMessage", "جاري التحقق من بيانات الدخول...");
 
     try {
-      const { data, error } =
-        await supabaseClient.auth.signInWithPassword({
-          email,
-          password
+      const { data, error } = await supabaseClient.functions.invoke(
+        "worker-login",
+        {
+          body: {
+            name,
+            code
+          }
+        }
+      );
+
+      if (error) {
+        let errorText = error.message || "تعذر الاتصال بوظيفة الدخول";
+
+        if (error.context && typeof error.context.json === "function") {
+          try {
+            const body = await error.context.json();
+            if (body.error) errorText = body.error;
+          } catch (_) {}
+        }
+
+        throw new Error(errorText);
+      }
+
+      if (data?.error) {
+        throw new Error(data.error);
+      }
+
+      if (
+        !data?.session?.access_token ||
+        !data?.session?.refresh_token
+      ) {
+        throw new Error("لم يتم استلام جلسة دخول صحيحة");
+      }
+
+      const { data: sessionData, error: sessionError } =
+        await supabaseClient.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token
         });
 
-      if (error) throw error;
+      if (sessionError) throw sessionError;
 
-      currentUser = data.user;
+      currentUser = sessionData.user;
 
       await loadProfile();
 
@@ -174,15 +189,15 @@
 
       $("loginPassword").value = "";
 
-      show($("loginScreen"), false);
-      show($("app"), true);
-
       const welcome = $("welcomeMessage") || $("currentUser");
 
       if (welcome) {
         welcome.textContent =
-          currentProfile.display_name || email;
+          currentProfile.display_name || name;
       }
+
+      show($("loginScreen"), false);
+      show($("app"), true);
 
       await loadApplication();
 
@@ -191,9 +206,7 @@
 
       try {
         await supabaseClient.auth.signOut();
-      } catch (signOutError) {
-        console.error(signOutError);
-      }
+      } catch (_) {}
 
       currentUser = null;
       currentProfile = null;
@@ -203,6 +216,9 @@
         error.message || "تعذر تسجيل الدخول",
         true
       );
+
+    } finally {
+      if (button) button.disabled = false;
     }
   }
 
@@ -218,9 +234,59 @@
     currentProfile = data;
   }
 
+  async function restoreSession() {
+    try {
+      const { data, error } =
+        await supabaseClient.auth.getSession();
+
+      if (error) throw error;
+
+      if (!data.session) {
+        show($("loginScreen"), true);
+        show($("app"), false);
+        return;
+      }
+
+      currentUser = data.session.user;
+
+      await loadProfile();
+
+      if (
+        !currentProfile ||
+        !["admin", "tech"].includes(currentProfile.role)
+      ) {
+        throw new Error("الحساب غير مصرح له");
+      }
+
+      const welcome = $("welcomeMessage") || $("currentUser");
+
+      if (welcome) {
+        welcome.textContent =
+          currentProfile.display_name || "مرحباً";
+      }
+
+      show($("loginScreen"), false);
+      show($("app"), true);
+
+      await loadApplication();
+
+    } catch (error) {
+      console.error("Session restoration error:", error);
+
+      await supabaseClient.auth.signOut();
+
+      currentUser = null;
+      currentProfile = null;
+
+      show($("app"), false);
+      show($("loginScreen"), true);
+    }
+  }
+
   async function logout() {
     try {
-      await supabaseClient.auth.signOut();
+      const { error } = await supabaseClient.auth.signOut();
+      if (error) throw error;
 
       currentUser = null;
       currentProfile = null;
@@ -290,21 +356,6 @@
 
   async function loadApplication() {
     try {
-      await Promise.all([
-        loadWorkers(),
-        loadSites()
-      ]);
-
-      assignments = await loadAssignments(today());
-
-      assignmentRows = await loadAssignments(
-        $("assignmentDate")?.value || today()
-      );
-
-      attendanceRows = await loadAssignments(
-        $("attendanceDate")?.value || today()
-      );
-
       if ($("assignmentDate")) {
         $("assignmentDate").value = today();
       }
@@ -316,6 +367,15 @@
       if ($("reportMonth")) {
         $("reportMonth").value = currentMonth();
       }
+
+      await Promise.all([
+        loadWorkers(),
+        loadSites()
+      ]);
+
+      assignments = await loadAssignments(today());
+      assignmentRows = [...assignments];
+      attendanceRows = [...assignments];
 
       renderWorkers();
       renderDashboard();
@@ -474,10 +534,8 @@
                     : "-"
                 )}</td>
                 <td>
-                  <button
-                    class="danger"
-                    data-archive="${escapeHTML(w.id)}"
-                  >
+                  <button class="danger"
+                    data-archive="${escapeHTML(w.id)}">
                     أرشفة
                   </button>
                 </td>
@@ -634,7 +692,7 @@
 
       if (date === today()) {
         assignments = assignmentRows;
-        attendanceRows = await loadAssignments(date);
+        attendanceRows = [...assignmentRows];
 
         renderDashboard();
         renderSites();
@@ -701,10 +759,8 @@
                 <td>
                   <select data-move="${escapeHTML(a.id)}">
                     ${sites.map(s => `
-                      <option
-                        value="${escapeHTML(s.id)}"
-                        ${String(s.id) === String(a.site_id) ? "selected" : ""}
-                      >
+                      <option value="${escapeHTML(s.id)}"
+                        ${String(s.id) === String(a.site_id) ? "selected" : ""}>
                         ${escapeHTML(getSiteName(s))}
                       </option>
                     `).join("")}
@@ -719,10 +775,7 @@
 
     container.querySelectorAll("[data-move]").forEach(select => {
       select.addEventListener("change", () => {
-        changeAssignmentSite(
-          select.dataset.move,
-          select.value
-        );
+        changeAssignmentSite(select.dataset.move, select.value);
       });
     });
   }
@@ -795,18 +848,14 @@
                 <td>${escapeHTML(statusName(a.status))}</td>
                 <td>${formatHours(a.actual_hours)}</td>
                 <td>
-                  <button
-                    data-present="${escapeHTML(a.id)}"
-                    ${a.status === "present" ? "disabled" : ""}
-                  >
+                  <button data-present="${escapeHTML(a.id)}"
+                    ${a.status === "present" ? "disabled" : ""}>
                     حاضر
                   </button>
 
-                  <button
-                    class="danger"
+                  <button class="danger"
                     data-absent="${escapeHTML(a.id)}"
-                    ${a.status === "absent" ? "disabled" : ""}
-                  >
+                    ${a.status === "absent" ? "disabled" : ""}>
                     غائب
                   </button>
                 </td>
@@ -835,13 +884,8 @@
   // =====================================
 
   function renderDashboard() {
-    const present = assignments.filter(
-      a => a.status === "present"
-    );
-
-    const absent = assignments.filter(
-      a => a.status === "absent"
-    );
+    const present = assignments.filter(a => a.status === "present");
+    const absent = assignments.filter(a => a.status === "absent");
 
     const hours = assignments.reduce(
       (sum, a) => sum + Number(a.actual_hours || 0),
@@ -926,9 +970,7 @@
     }
 
     const [year, monthNumber] = month.split("-").map(Number);
-
     const start = month + "-01";
-
     const nextMonth = new Date(year, monthNumber, 1);
 
     const end = [
@@ -962,7 +1004,6 @@
         if (a.status === "present") {
           totals[a.worker_id].hours +=
             Number(a.actual_hours || 0);
-
           totals[a.worker_id].days += 1;
         }
 
@@ -979,7 +1020,6 @@
       if (!ids.length) {
         container.innerHTML =
           '<p class="empty">لا توجد بيانات لهذا الشهر</p>';
-
         currentReport = [];
         return;
       }
@@ -1153,13 +1193,13 @@
   // 14. INITIALIZE
   // =====================================
 
-  function initializeApp() {
+  async function initializeApp() {
     if (typeof supabaseClient === "undefined") {
       console.error("Supabase client is missing");
 
       message(
         "loginMessage",
-        "تعذر الاتصال بنظام تسجيل الدخول",
+        "تعذر الاتصال بقاعدة البيانات",
         true
       );
 
@@ -1167,7 +1207,6 @@
     }
 
     prepareAssignmentInterface();
-
     setupEvents();
     setupNavigation();
 
@@ -1187,6 +1226,8 @@
     }
 
     console.log("Worker Manager initialized successfully");
+
+    await restoreSession();
   }
 
   if (document.readyState === "loading") {

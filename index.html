@@ -9,126 +9,77 @@
 </head>
 <body>
 
-  <section id="loginScreen" class="login-screen">
-    <div class="login-card">
-      <h1>نظام إدارة العمال</h1>
-      <p>سجّل الدخول للمتابعة</p>
+  <header class="topbar">
+    <h2>نظام إدارة العمال</h2>
+    <span id="welcomeMessage">لوحة الإدارة</span>
+  </header>
 
-      <form id="loginForm">
-        <label for="loginUsername">البريد الإلكتروني</label>
-        <input
-          id="loginUsername"
-          type="text"
-          autocomplete="username"
-          placeholder="أدخل البريد الإلكتروني"
-          required
-        >
+  <nav class="navigation">
+    <button data-page="dashboard">الرئيسية</button>
+    <button data-page="workers">العمال</button>
+    <button data-page="sites">مواقع العمل</button>
+    <button data-page="assignments">التوزيعات</button>
+    <button data-page="attendance">الحضور</button>
+    <button data-page="reports">التقارير</button>
+    <button data-page="settings">الإعدادات</button>
+  </nav>
 
-        <label for="loginPassword">كلمة المرور</label>
-        <input
-          id="loginPassword"
-          type="password"
-          autocomplete="current-password"
-          placeholder="أدخل كلمة المرور"
-          required
-        >
+  <main id="app" class="app">
 
-        <button type="submit">تسجيل الدخول</button>
-        <p id="loginMessage" role="alert"></p>
+    <section id="dashboardPage" class="page">
+      <h2>الرئيسية</h2>
+      <div id="dashboardContent"></div>
+    </section>
+
+    <section id="workersPage" class="page hidden">
+      <h2>إدارة العمال</h2>
+
+      <form id="workerForm">
+        <input id="workerName" type="text" placeholder="اسم العامل" required>
+        <input id="workerPhone" type="text" placeholder="رقم الهاتف">
+        <textarea id="workerNotes" placeholder="ملاحظات"></textarea>
+        <button type="submit">إضافة عامل</button>
       </form>
-    </div>
-  </section>
 
-  <div id="app" class="app hidden">
+      <input id="workerSearch" type="search" placeholder="البحث عن عامل">
+      <div id="workersList"></div>
+    </section>
 
-    <header class="topbar">
-      <div>
-        <h1>نظام إدارة العمال</h1>
-        <p id="welcomeMessage"></p>
-      </div>
-      <button id="logoutButton" class="secondary">تسجيل الخروج</button>
-    </header>
+    <section id="sitesPage" class="page hidden">
+      <h2>مواقع العمل</h2>
+      <div id="sitesList"></div>
+    </section>
 
-    <nav class="navigation">
-      <button data-page="dashboard">الرئيسية</button>
-      <button data-page="workers">العمال</button>
-      <button data-page="sites">المواقع</button>
-      <button data-page="assignments">التوزيعات</button>
-      <button data-page="attendance">الحضور</button>
-      <button data-page="reports">التقارير</button>
-      <button data-page="settings">الإعدادات</button>
-    </nav>
+    <section id="assignmentsPage" class="page hidden">
+      <h2>توزيعات العمال</h2>
+      <input id="assignmentDate" type="date">
+      <div id="assignmentsContent"></div>
+    </section>
 
-    <main>
+    <section id="attendancePage" class="page hidden">
+      <h2>تسجيل الحضور</h2>
+      <input id="attendanceDate" type="date">
+      <div id="attendanceContent"></div>
+    </section>
 
-      <section id="dashboardPage" class="page">
-        <h2>الرئيسية</h2>
-        <div id="dashboardContent"></div>
-      </section>
+    <section id="reportsPage" class="page hidden">
+      <h2>التقارير</h2>
+      <input id="reportMonth" type="month">
+      <button id="loadReport">عرض التقرير</button>
+      <button id="exportReport" class="secondary">تصدير Excel</button>
+      <div id="reportContent"></div>
+    </section>
 
-      <section id="workersPage" class="page hidden">
-        <h2>إدارة العمال</h2>
+    <section id="settingsPage" class="page hidden">
+      <h2>الإعدادات</h2>
+      <div id="settingsContent"></div>
+    </section>
 
-        <div class="panel">
-          <h3>إضافة عامل جديد</h3>
-          <form id="workerForm">
-            <input id="workerName" placeholder="اسم العامل" required>
-            <input id="workerPhone" placeholder="رقم الهاتف">
-            <textarea id="workerNotes" placeholder="ملاحظات"></textarea>
-            <button type="submit">إضافة العامل</button>
-          </form>
-        </div>
-
-        <input id="workerSearch" placeholder="ابحث عن عامل">
-        <div id="workersList"></div>
-      </section>
-
-      <section id="sitesPage" class="page hidden">
-        <h2>مواقع العمل</h2>
-        <div id="sitesList"></div>
-      </section>
-
-      <section id="assignmentsPage" class="page hidden">
-        <h2>توزيع العمال</h2>
-
-        <label for="assignmentDate">تاريخ التوزيع</label>
-        <input id="assignmentDate" type="date">
-
-        <div id="assignmentsContent"></div>
-      </section>
-
-      <section id="attendancePage" class="page hidden">
-        <h2>تسجيل الحضور</h2>
-
-        <label for="attendanceDate">التاريخ</label>
-        <input id="attendanceDate" type="date">
-
-        <div id="attendanceContent"></div>
-      </section>
-
-      <section id="reportsPage" class="page hidden">
-        <h2>التقارير</h2>
-
-        <label for="reportMonth">الشهر</label>
-        <input id="reportMonth" type="month">
-
-        <button id="loadReport">عرض التقرير</button>
-        <button id="exportReport" class="secondary">تصدير Excel</button>
-
-        <div id="reportContent"></div>
-      </section>
-
-      <section id="settingsPage" class="page hidden">
-        <h2>الإعدادات</h2>
-        <div id="settingsContent"></div>
-      </section>
-
-    </main>
-  </div>
+  </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=3"></script>
+  <script src="app.js"></script>
 
 </body>
 </html>

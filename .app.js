@@ -2,30 +2,35 @@
   "use strict";
 
   // =====================================
-  // 1. LOGIN ACCOUNTS
+  // 1. APPLICATION STATE
   // =====================================
-
-  const ACCOUNTS = {
-    admin: "mohamad203629@gmail.com",
-    tech: "mohamad541230@gmail.com"
-  };
 
   let currentUser = null;
   let currentProfile = null;
+
   let workers = [];
+  let allWorkers = [];
   let sites = [];
+
   let assignments = [];
+  let assignmentRows = [];
+  let attendanceRows = [];
+
+  let currentReport = [];
 
   const $ = (id) => document.getElementById(id);
 
   const today = () => {
     const d = new Date();
+
     return [
       d.getFullYear(),
       String(d.getMonth() + 1).padStart(2, "0"),
       String(d.getDate()).padStart(2, "0")
     ].join("-");
   };
+
+  const currentMonth = () => today().slice(0, 7);
 
   const escapeHTML = (value) =>
     String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -37,18 +42,84 @@
     })[char]);
 
   function message(id, text, error = false) {
-    const el = $(id);
-    if (!el) return;
+    let el = $(id);
+
+    if (!el) {
+      const parentId = {
+        workerMessage: "workerForm",
+        assignmentMessage: "assignmentsContent"
+      }[id];
+
+      const parent = $(parentId);
+
+      if (!parent) return;
+
+      el = document.createElement("p");
+      el.id = id;
+      el.setAttribute("role", "alert");
+
+      if (parentId === "workerForm") {
+        parent.insertAdjacentElement("afterend", el);
+      } else {
+        parent.prepend(el);
+      }
+    }
+
     el.textContent = text;
     el.style.color = error ? "#ff7777" : "#70d6a0";
   }
 
   function show(element, visible) {
-    if (element) element.classList.toggle("hidden", !visible);
+    if (element) {
+      element.classList.toggle("hidden", !visible);
+    }
   }
 
   function formatHours(value) {
     return Number(value || 0).toFixed(1).replace(".0", "");
+  }
+
+  function formatDate(value) {
+    if (!value) return "-";
+
+    return new Date(value + "T00:00:00").toLocaleDateString("ar");
+  }
+
+  function getSiteName(site) {
+    return site.name ||
+      site.site_name ||
+      site.title ||
+      "موقع العمل";
+  }
+
+  function workerName(id) {
+    const worker = allWorkers.find(
+      w => String(w.id) === String(id)
+    );
+
+    return worker ? worker.name : "عامل غير معروف";
+  }
+
+  function siteName(id) {
+    const site = sites.find(
+      s => String(s.id) === String(id)
+    );
+
+    return site ? getSiteName(site) : "موقع غير معروف";
+  }
+
+  function statusName(status) {
+    return {
+      planned: "بانتظار الحضور",
+      present: "حاضر",
+      absent: "غائب",
+      cancelled: "ملغي"
+    }[status] || status;
+  }
+
+  function showError(prefix, error) {
+    console.error(prefix, error);
+    alert(prefix + ": " + (error.message || "حدث خطأ غير معروف"));
   }
 
   // =====================================
@@ -58,16 +129,24 @@
   async function login(event) {
     event.preventDefault();
 
-    const username = $("loginUsername").value.trim().toLowerCase();
+    const email = $("loginUsername").value.trim().toLowerCase();
     const password = $("loginPassword").value;
 
-    if (!ACCOUNTS[username]) {
-      message("loginMessage", "اسم المستخدم غير صحيح", true);
+    if (!email || !password) {
+      message(
+        "loginMessage",
+        "أدخل البريد الإلكتروني وكلمة المرور",
+        true
+      );
       return;
     }
 
-    if (!password) {
-      message("loginMessage", "اكتب كلمة المرور", true);
+    if (typeof supabaseClient === "undefined") {
+      message(
+        "loginMessage",
+        "تعذر الاتصال بنظام تسجيل الدخول",
+        true
+      );
       return;
     }
 
@@ -76,7 +155,7 @@
     try {
       const { data, error } =
         await supabaseClient.auth.signInWithPassword({
-          email: ACCOUNTS[username],
+          email,
           password
         });
 
@@ -86,8 +165,10 @@
 
       await loadProfile();
 
-      if (!currentProfile ||
-          !["admin", "tech"].includes(currentProfile.role)) {
+      if (
+        !currentProfile ||
+        !["admin", "tech"].includes(currentProfile.role)
+      ) {
         throw new Error("هذا الحساب غير مصرح له بالدخول");
       }
 
@@ -96,15 +177,23 @@
       show($("loginScreen"), false);
       show($("app"), true);
 
-      $("currentUser").textContent =
-        currentProfile.display_name || username;
+      const welcome = $("welcomeMessage") || $("currentUser");
+
+      if (welcome) {
+        welcome.textContent =
+          currentProfile.display_name || email;
+      }
 
       await loadApplication();
 
     } catch (error) {
       console.error("Login error:", error);
 
-      await supabaseClient.auth.signOut();
+      try {
+        await supabaseClient.auth.signOut();
+      } catch (signOutError) {
+        console.error(signOutError);
+      }
 
       currentUser = null;
       currentProfile = null;
@@ -130,33 +219,50 @@
   }
 
   async function logout() {
-    await supabaseClient.auth.signOut();
+    try {
+      await supabaseClient.auth.signOut();
 
-    currentUser = null;
-    currentProfile = null;
-    workers = [];
-    assignments = [];
+      currentUser = null;
+      currentProfile = null;
 
-    show($("app"), false);
-    show($("loginScreen"), true);
+      workers = [];
+      allWorkers = [];
+      sites = [];
+      assignments = [];
+      assignmentRows = [];
+      attendanceRows = [];
 
-    message("loginMessage", "");
+      show($("app"), false);
+      show($("loginScreen"), true);
+
+      if ($("loginForm")) {
+        $("loginForm").reset();
+      }
+
+      message("loginMessage", "");
+
+    } catch (error) {
+      showError("تعذر تسجيل الخروج", error);
+    }
   }
 
   // =====================================
-  // 3. LOAD DATA
+  // 3. LOAD DATABASE
   // =====================================
 
   async function loadWorkers() {
     const { data, error } = await supabaseClient
       .from("workers")
       .select("*")
-      .eq("is_active", true)
       .order("name");
 
     if (error) throw error;
 
-    workers = data || [];
+    allWorkers = data || [];
+
+    workers = allWorkers.filter(
+      worker => worker.is_active === true
+    );
   }
 
   async function loadSites() {
@@ -179,25 +285,25 @@
 
     if (error) throw error;
 
-    assignments = data || [];
+    return data || [];
   }
 
   async function loadApplication() {
     try {
       await Promise.all([
         loadWorkers(),
-        loadSites(),
-        loadAssignments()
+        loadSites()
       ]);
 
-      fillWorkerOptions();
-      fillSiteOptions();
+      assignments = await loadAssignments(today());
 
-      renderWorkers();
-      renderDashboard();
-      renderSites();
-      renderAssignments();
-      renderAttendance();
+      assignmentRows = await loadAssignments(
+        $("assignmentDate")?.value || today()
+      );
+
+      attendanceRows = await loadAssignments(
+        $("attendanceDate")?.value || today()
+      );
 
       if ($("assignmentDate")) {
         $("assignmentDate").value = today();
@@ -207,18 +313,33 @@
         $("attendanceDate").value = today();
       }
 
+      if ($("reportMonth")) {
+        $("reportMonth").value = currentMonth();
+      }
+
+      renderWorkers();
+      renderDashboard();
+      renderSites();
+      renderAssignments();
+      renderAttendance();
+
+      fillWorkerOptions();
+      fillSiteOptions();
+
       if ($("connectionStatus")) {
         $("connectionStatus").textContent =
           "متصل بقاعدة البيانات السحابية";
       }
 
     } catch (error) {
-      console.error(error);
+      console.error("Application loading error:", error);
 
       if ($("connectionStatus")) {
         $("connectionStatus").textContent =
           "خطأ في الاتصال: " + error.message;
       }
+
+      alert("تعذر تحميل البيانات: " + error.message);
     }
   }
 
@@ -238,12 +359,16 @@
       return;
     }
 
-    const duplicate = workers.find(
+    const duplicate = allWorkers.find(
       w => w.name.trim().toLowerCase() === name.toLowerCase()
     );
 
     if (duplicate) {
-      message("workerMessage", "هذا العامل موجود مسبقاً", true);
+      message(
+        "workerMessage",
+        "هذا الاسم موجود مسبقاً، حتى لو كان العامل مؤرشفاً",
+        true
+      );
       return;
     }
 
@@ -274,6 +399,41 @@
     }
   }
 
+  async function archiveWorker(id) {
+    const worker = allWorkers.find(
+      w => String(w.id) === String(id)
+    );
+
+    if (!worker) return;
+
+    if (!confirm("هل تريد أرشفة العامل " + worker.name + "؟")) {
+      return;
+    }
+
+    try {
+      const { error } = await supabaseClient
+        .from("workers")
+        .update({
+          is_active: false,
+          archived_at: new Date().toISOString()
+        })
+        .eq("id", id);
+
+      if (error) throw error;
+
+      await loadWorkers();
+
+      fillWorkerOptions();
+      renderWorkers();
+      renderDashboard();
+
+      message("workerMessage", "تمت أرشفة العامل");
+
+    } catch (error) {
+      showError("تعذرت أرشفة العامل", error);
+    }
+  }
+
   function renderWorkers() {
     const container = $("workersList");
     if (!container) return;
@@ -300,6 +460,7 @@
               <th>الاسم</th>
               <th>الهاتف</th>
               <th>تاريخ الإضافة</th>
+              <th>إجراء</th>
             </tr>
           </thead>
           <tbody>
@@ -312,12 +473,26 @@
                     ? new Date(w.created_at).toLocaleDateString("ar")
                     : "-"
                 )}</td>
+                <td>
+                  <button
+                    class="danger"
+                    data-archive="${escapeHTML(w.id)}"
+                  >
+                    أرشفة
+                  </button>
+                </td>
               </tr>
             `).join("")}
           </tbody>
         </table>
       </div>
     `;
+
+    container.querySelectorAll("[data-archive]").forEach(button => {
+      button.addEventListener("click", () => {
+        archiveWorker(button.dataset.archive);
+      });
+    });
   }
 
   // =====================================
@@ -328,47 +503,76 @@
     const select = $("assignmentWorker");
     if (!select) return;
 
+    const previous = select.value;
+
     select.innerHTML =
       '<option value="">اختر العامل</option>' +
-      workers.map(w =>
-        `<option value="${escapeHTML(w.id)}">${escapeHTML(w.name)}</option>`
-      ).join("");
+      workers.map(w => `
+        <option value="${escapeHTML(w.id)}">
+          ${escapeHTML(w.name)}
+        </option>
+      `).join("");
+
+    if (workers.some(w => String(w.id) === previous)) {
+      select.value = previous;
+    }
   }
 
   function fillSiteOptions() {
     const select = $("assignmentSite");
     if (!select) return;
 
+    const previous = select.value;
+
     select.innerHTML =
       '<option value="">اختر الموقع</option>' +
-      sites.map((s, index) => {
-        const name = s.name || s.site_name ||
-          s.title || `موقع العمل ${index + 1}`;
+      sites.map(s => `
+        <option value="${escapeHTML(s.id)}">
+          ${escapeHTML(getSiteName(s))}
+        </option>
+      `).join("");
 
-        return `<option value="${escapeHTML(s.id)}">${escapeHTML(name)}</option>`;
-      }).join("");
-  }
-
-  function siteName(id) {
-    const site = sites.find(s => String(s.id) === String(id));
-
-    if (!site) return "موقع غير معروف";
-
-    const index = sites.indexOf(site);
-
-    return site.name || site.site_name ||
-      site.title || `موقع العمل ${index + 1}`;
-  }
-
-  function workerName(id) {
-    const worker = workers.find(w => String(w.id) === String(id));
-
-    return worker ? worker.name : "عامل غير معروف";
+    if (sites.some(s => String(s.id) === previous)) {
+      select.value = previous;
+    }
   }
 
   // =====================================
-  // 6. DAILY ASSIGNMENTS
+  // 6. ASSIGNMENTS
   // =====================================
+
+  function prepareAssignmentInterface() {
+    const container = $("assignmentsContent");
+    if (!container) return;
+
+    container.innerHTML = `
+      <div class="panel">
+        <h3>إضافة عامل إلى التوزيعة</h3>
+
+        <form id="assignmentForm">
+          <label for="assignmentWorker">العامل</label>
+          <select id="assignmentWorker" required>
+            <option value="">اختر العامل</option>
+          </select>
+
+          <label for="assignmentSite">موقع العمل</label>
+          <select id="assignmentSite" required>
+            <option value="">اختر الموقع</option>
+          </select>
+
+          <button type="submit">إضافة للتوزيعة</button>
+        </form>
+      </div>
+
+      <div id="assignmentMessage" role="alert"></div>
+      <div id="assignmentsList"></div>
+    `;
+
+    $("assignmentForm").addEventListener("submit", addAssignment);
+
+    fillWorkerOptions();
+    fillSiteOptions();
+  }
 
   async function addAssignment(event) {
     event.preventDefault();
@@ -383,31 +587,58 @@
     }
 
     try {
-      const { error } = await supabaseClient
-        .from("assignments")
-        .upsert({
-          worker_id: workerId,
-          site_id: siteId,
-          work_date: date,
-          status: "planned",
-          actual_hours: 0,
-          hourly_rate: 35,
-          attendance_confirmed_at: null,
-          created_by: currentUser.id
-        }, {
-          onConflict: "worker_id,work_date"
-        });
+      const { data: existing, error: findError } =
+        await supabaseClient
+          .from("assignments")
+          .select("id")
+          .eq("worker_id", workerId)
+          .eq("work_date", date)
+          .maybeSingle();
 
-      if (error) throw error;
+      if (findError) throw findError;
 
-      message("assignmentMessage", "تم حفظ التوزيعة بنجاح");
+      if (existing) {
+        const { error } = await supabaseClient
+          .from("assignments")
+          .update({ site_id: siteId })
+          .eq("id", existing.id);
 
-      await loadAssignments(date);
+        if (error) throw error;
+
+        message(
+          "assignmentMessage",
+          "العامل موجود في توزيعة هذا اليوم، تم تحديث موقعه دون تصفير حضوره"
+        );
+
+      } else {
+        const { error } = await supabaseClient
+          .from("assignments")
+          .insert({
+            worker_id: workerId,
+            site_id: siteId,
+            work_date: date,
+            status: "planned",
+            actual_hours: 0,
+            hourly_rate: 35,
+            attendance_confirmed_at: null,
+            created_by: currentUser.id
+          });
+
+        if (error) throw error;
+
+        message("assignmentMessage", "تمت إضافة العامل للتوزيعة");
+      }
+
+      assignmentRows = await loadAssignments(date);
       renderAssignments();
 
       if (date === today()) {
+        assignments = assignmentRows;
+        attendanceRows = await loadAssignments(date);
+
         renderDashboard();
         renderSites();
+        renderAttendance();
       }
 
     } catch (error) {
@@ -424,15 +655,19 @@
 
       if (error) throw error;
 
-      await loadAssignments(
-        $("assignmentDate").value || today()
-      );
+      const date = $("assignmentDate").value || today();
 
+      assignmentRows = await loadAssignments(date);
       renderAssignments();
-      renderSites();
+
+      if (date === today()) {
+        assignments = assignmentRows;
+        renderDashboard();
+        renderSites();
+      }
 
     } catch (error) {
-      alert("تعذر نقل العامل: " + error.message);
+      showError("تعذر نقل العامل", error);
     }
   }
 
@@ -440,7 +675,7 @@
     const container = $("assignmentsList");
     if (!container) return;
 
-    if (!assignments.length) {
+    if (!assignmentRows.length) {
       container.innerHTML =
         '<p class="empty">لا توجد توزيعات لهذا اليوم</p>';
       return;
@@ -458,20 +693,19 @@
             </tr>
           </thead>
           <tbody>
-            ${assignments.map(a => `
+            ${assignmentRows.map(a => `
               <tr>
                 <td>${escapeHTML(workerName(a.worker_id))}</td>
                 <td>${escapeHTML(siteName(a.site_id))}</td>
                 <td>${escapeHTML(statusName(a.status))}</td>
                 <td>
                   <select data-move="${escapeHTML(a.id)}">
-                    ${sites.map((s, i) => `
-                      <option value="${escapeHTML(s.id)}"
-                        ${String(s.id) === String(a.site_id) ? "selected" : ""}>
-                        ${escapeHTML(
-                          s.name || s.site_name || s.title ||
-                          `موقع العمل ${i + 1}`
-                        )}
+                    ${sites.map(s => `
+                      <option
+                        value="${escapeHTML(s.id)}"
+                        ${String(s.id) === String(a.site_id) ? "selected" : ""}
+                      >
+                        ${escapeHTML(getSiteName(s))}
                       </option>
                     `).join("")}
                   </select>
@@ -497,15 +731,6 @@
   // 7. ATTENDANCE
   // =====================================
 
-  function statusName(status) {
-    return {
-      planned: "بانتظار الحضور",
-      present: "حاضر",
-      absent: "غائب",
-      cancelled: "ملغي"
-    }[status] || status;
-  }
-
   async function setAttendance(id, status) {
     const update = {
       status,
@@ -526,25 +751,25 @@
 
       const date = $("attendanceDate").value || today();
 
-      await loadAssignments(date);
-
+      attendanceRows = await loadAssignments(date);
       renderAttendance();
 
       if (date === today()) {
+        assignments = attendanceRows;
         renderDashboard();
         renderSites();
       }
 
     } catch (error) {
-      alert("تعذر تسجيل الحضور: " + error.message);
+      showError("تعذر تسجيل الحضور", error);
     }
   }
 
   function renderAttendance() {
-    const container = $("attendanceList");
+    const container = $("attendanceContent");
     if (!container) return;
 
-    if (!assignments.length) {
+    if (!attendanceRows.length) {
       container.innerHTML =
         '<p class="empty">لا توجد أسماء في توزيعة هذا اليوم</p>';
       return;
@@ -563,17 +788,25 @@
             </tr>
           </thead>
           <tbody>
-            ${assignments.map(a => `
+            ${attendanceRows.map(a => `
               <tr>
                 <td>${escapeHTML(workerName(a.worker_id))}</td>
                 <td>${escapeHTML(siteName(a.site_id))}</td>
                 <td>${escapeHTML(statusName(a.status))}</td>
                 <td>${formatHours(a.actual_hours)}</td>
                 <td>
-                  <button data-present="${escapeHTML(a.id)}">
+                  <button
+                    data-present="${escapeHTML(a.id)}"
+                    ${a.status === "present" ? "disabled" : ""}
+                  >
                     حاضر
                   </button>
-                  <button class="danger" data-absent="${escapeHTML(a.id)}">
+
+                  <button
+                    class="danger"
+                    data-absent="${escapeHTML(a.id)}"
+                    ${a.status === "absent" ? "disabled" : ""}
+                  >
                     غائب
                   </button>
                 </td>
@@ -585,15 +818,15 @@
     `;
 
     container.querySelectorAll("[data-present]").forEach(button => {
-      button.addEventListener("click", () =>
-        setAttendance(button.dataset.present, "present")
-      );
+      button.addEventListener("click", () => {
+        setAttendance(button.dataset.present, "present");
+      });
     });
 
     container.querySelectorAll("[data-absent]").forEach(button => {
-      button.addEventListener("click", () =>
-        setAttendance(button.dataset.absent, "absent")
-      );
+      button.addEventListener("click", () => {
+        setAttendance(button.dataset.absent, "absent");
+      });
     });
   }
 
@@ -602,10 +835,17 @@
   // =====================================
 
   function renderDashboard() {
-    const present = assignments.filter(a => a.status === "present");
+    const present = assignments.filter(
+      a => a.status === "present"
+    );
+
+    const absent = assignments.filter(
+      a => a.status === "absent"
+    );
 
     const hours = assignments.reduce(
-      (sum, a) => sum + Number(a.actual_hours || 0), 0
+      (sum, a) => sum + Number(a.actual_hours || 0),
+      0
     );
 
     if ($("workerCount")) {
@@ -624,9 +864,19 @@
       $("todayHours").textContent = formatHours(hours);
     }
 
-    if ($("dashboardMessage")) {
-      $("dashboardMessage").textContent =
-        "بيانات اليوم: " + today();
+    const container = $("dashboardContent");
+
+    if (container) {
+      container.innerHTML = `
+        <div class="panel">
+          <h3>ملخص اليوم: ${escapeHTML(formatDate(today()))}</h3>
+          <p>إجمالي العمال النشطين: ${workers.length}</p>
+          <p>العمال في التوزيعة: ${assignments.length}</p>
+          <p>الحاضرون: ${present.length}</p>
+          <p>الغائبون: ${absent.length}</p>
+          <p>مجموع الساعات: ${formatHours(hours)}</p>
+        </div>
+      `;
     }
   }
 
@@ -635,18 +885,32 @@
   // =====================================
 
   function renderSites() {
-    [1, 2, 3].forEach((number, index) => {
-      const site = sites[index];
-      if (!site) return;
+    const container = $("sitesList");
+    if (!container) return;
 
-      const count = assignments.filter(a =>
-        String(a.site_id) === String(site.id)
+    if (!sites.length) {
+      container.innerHTML =
+        '<p class="empty">لا توجد مواقع مسجلة</p>';
+      return;
+    }
+
+    container.innerHTML = sites.map(site => {
+      const siteAssignments = assignments.filter(
+        a => String(a.site_id) === String(site.id)
+      );
+
+      const presentCount = siteAssignments.filter(
+        a => a.status === "present"
       ).length;
 
-      const target = $("site" + number + "Count");
-
-      if (target) target.textContent = count;
-    });
+      return `
+        <div class="panel">
+          <h3>${escapeHTML(getSiteName(site))}</h3>
+          <p>عدد العمال: ${siteAssignments.length}</p>
+          <p>الحاضرون: ${presentCount}</p>
+        </div>
+      `;
+    }).join("");
   }
 
   // =====================================
@@ -661,15 +925,15 @@
       return;
     }
 
-    const start = month + "-01";
-
     const [year, monthNumber] = month.split("-").map(Number);
 
-    const endDate = new Date(year, monthNumber, 1);
+    const start = month + "-01";
+
+    const nextMonth = new Date(year, monthNumber, 1);
 
     const end = [
-      endDate.getFullYear(),
-      String(endDate.getMonth() + 1).padStart(2, "0"),
+      nextMonth.getFullYear(),
+      String(nextMonth.getMonth() + 1).padStart(2, "0"),
       "01"
     ].join("-");
 
@@ -696,7 +960,9 @@
         }
 
         if (a.status === "present") {
-          totals[a.worker_id].hours += Number(a.actual_hours || 0);
+          totals[a.worker_id].hours +=
+            Number(a.actual_hours || 0);
+
           totals[a.worker_id].days += 1;
         }
 
@@ -705,7 +971,7 @@
         }
       });
 
-      const container = $("reportResults");
+      const container = $("reportContent");
       if (!container) return;
 
       const ids = Object.keys(totals);
@@ -714,9 +980,16 @@
         container.innerHTML =
           '<p class="empty">لا توجد بيانات لهذا الشهر</p>';
 
-        window.currentReport = [];
+        currentReport = [];
         return;
       }
+
+      currentReport = ids.map(id => ({
+        name: workerName(id),
+        days: totals[id].days,
+        absences: totals[id].absences,
+        hours: totals[id].hours
+      }));
 
       container.innerHTML = `
         <div class="table-wrap">
@@ -730,12 +1003,12 @@
               </tr>
             </thead>
             <tbody>
-              ${ids.map(id => `
+              ${currentReport.map(row => `
                 <tr>
-                  <td>${escapeHTML(workerName(id))}</td>
-                  <td>${totals[id].days}</td>
-                  <td>${totals[id].absences}</td>
-                  <td>${formatHours(totals[id].hours)}</td>
+                  <td>${escapeHTML(row.name)}</td>
+                  <td>${row.days}</td>
+                  <td>${row.absences}</td>
+                  <td>${formatHours(row.hours)}</td>
                 </tr>
               `).join("")}
             </tbody>
@@ -743,15 +1016,8 @@
         </div>
       `;
 
-      window.currentReport = ids.map(id => ({
-        name: workerName(id),
-        days: totals[id].days,
-        absences: totals[id].absences,
-        hours: totals[id].hours
-      }));
-
     } catch (error) {
-      alert("تعذر تحميل التقرير: " + error.message);
+      showError("تعذر تحميل التقرير", error);
     }
   }
 
@@ -760,20 +1026,18 @@
   // =====================================
 
   function exportReport() {
-    const rows = window.currentReport || [];
-
-    if (!rows.length) {
+    if (!currentReport.length) {
       alert("حمّل التقرير أولاً");
       return;
     }
 
     const content = [
       ["العامل", "أيام الحضور", "أيام الغياب", "الساعات"],
-      ...rows.map(r => [
-        r.name,
-        r.days,
-        r.absences,
-        r.hours
+      ...currentReport.map(row => [
+        row.name,
+        row.days,
+        row.absences,
+        row.hours
       ])
     ];
 
@@ -792,7 +1056,10 @@
 
     link.href = url;
     link.download = "workers-report.csv";
+
+    document.body.appendChild(link);
     link.click();
+    link.remove();
 
     URL.revokeObjectURL(url);
   }
@@ -806,7 +1073,7 @@
       button.addEventListener("click", () => {
         const page = button.dataset.page;
 
-        document.querySelectorAll("[id$='Page']").forEach(section => {
+        document.querySelectorAll("main .page").forEach(section => {
           section.classList.add("hidden");
         });
 
@@ -816,11 +1083,16 @@
           target.classList.remove("hidden");
         }
 
-        document.querySelectorAll(".nav-button").forEach(nav => {
+        document.querySelectorAll("[data-page]").forEach(nav => {
           nav.classList.remove("active");
         });
 
         button.classList.add("active");
+
+        if (page === "assignments") {
+          fillWorkerOptions();
+          fillSiteOptions();
+        }
       });
     });
   }
@@ -838,21 +1110,20 @@
 
     $("workerSearch")?.addEventListener("input", renderWorkers);
 
-    $("assignmentForm")?.addEventListener("submit", addAssignment);
-
     $("attendanceDate")?.addEventListener("change", async () => {
       const date = $("attendanceDate").value || today();
 
       try {
-        await loadAssignments(date);
+        attendanceRows = await loadAssignments(date);
         renderAttendance();
 
         if (date === today()) {
+          assignments = attendanceRows;
           renderDashboard();
           renderSites();
         }
       } catch (error) {
-        alert("تعذر تحميل الحضور: " + error.message);
+        showError("تعذر تحميل الحضور", error);
       }
     });
 
@@ -860,25 +1131,26 @@
       const date = $("assignmentDate").value || today();
 
       try {
-        await loadAssignments(date);
+        assignmentRows = await loadAssignments(date);
         renderAssignments();
+
+        if (date === today()) {
+          assignments = assignmentRows;
+          renderDashboard();
+          renderSites();
+        }
       } catch (error) {
-        alert("تعذر تحميل التوزيعة: " + error.message);
+        showError("تعذر تحميل التوزيعة", error);
       }
     });
 
-    $("loadReportButton")?.addEventListener("click", loadReport);
+    $("loadReport")?.addEventListener("click", loadReport);
 
-    $("exportReportButton")?.addEventListener("click", exportReport);
-
-    $("reportForm")?.addEventListener("submit", event => {
-      event.preventDefault();
-      loadReport();
-    });
+    $("exportReport")?.addEventListener("click", exportReport);
   }
 
   // =====================================
-  // 14. START APPLICATION
+  // 14. INITIALIZE
   // =====================================
 
   function initializeApp() {
@@ -894,6 +1166,8 @@
       return;
     }
 
+    prepareAssignmentInterface();
+
     setupEvents();
     setupNavigation();
 
@@ -906,6 +1180,10 @@
 
     if ($("attendanceDate")) {
       $("attendanceDate").value = today();
+    }
+
+    if ($("reportMonth")) {
+      $("reportMonth").value = currentMonth();
     }
 
     console.log("Worker Manager initialized successfully");

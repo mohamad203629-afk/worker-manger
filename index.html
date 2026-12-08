@@ -11,19 +11,28 @@
 
   <section id="loginScreen" class="login-screen">
     <div class="login-card">
-      <h1>إدارة العمال</h1>
-      <p style="text-align:center;color:#9ca3af">
-        نظام تنظيم مواقع العمل والحضور والساعات
-      </p>
+      <h1>نظام إدارة العمال</h1>
+      <p>سجّل الدخول للمتابعة</p>
+
       <form id="loginForm">
-        <div class="form-field">
-          <label for="loginUsername">اسم المستخدم</label>
-          <input id="loginUsername" autocomplete="username" required>
-        </div>
-        <div class="form-field">
-          <label for="loginPassword">كلمة المرور</label>
-          <input id="loginPassword" type="password" autocomplete="current-password" required>
-        </div>
+        <label for="loginUsername">البريد الإلكتروني</label>
+        <input
+          id="loginUsername"
+          type="email"
+          autocomplete="username"
+          placeholder="أدخل البريد الإلكتروني"
+          required
+        >
+
+        <label for="loginPassword">كلمة المرور</label>
+        <input
+          id="loginPassword"
+          type="password"
+          autocomplete="current-password"
+          placeholder="أدخل كلمة المرور"
+          required
+        >
+
         <button type="submit">تسجيل الدخول</button>
         <p id="loginMessage" role="alert"></p>
       </form>
@@ -31,144 +40,95 @@
   </section>
 
   <div id="app" class="app hidden">
+
     <header class="topbar">
-      <div class="brand">إدارة العمال</div>
       <div>
-        <span id="currentUser" class="user-info"></span>
-        <button id="logoutButton" class="secondary">تسجيل الخروج</button>
+        <h1>نظام إدارة العمال</h1>
+        <p id="welcomeMessage"></p>
       </div>
+      <button id="logoutButton" class="secondary">تسجيل الخروج</button>
     </header>
 
-    <div class="layout">
-      <nav class="sidebar" aria-label="القائمة الرئيسية">
-        <button class="nav-button active" data-page="dashboard">الرئيسية</button>
-        <button class="nav-button" data-page="workers">إدارة العمال</button>
-        <button class="nav-button" data-page="sites">مواقع العمل</button>
-        <button class="nav-button" data-page="assignments">التوزيعات اليومية</button>
-        <button class="nav-button" data-page="attendance">الحضور والساعات</button>
-        <button class="nav-button" data-page="reports">التقارير</button>
-        <button class="nav-button" data-page="settings">الإعدادات</button>
-      </nav>
+    <nav class="navigation">
+      <button data-page="dashboard">الرئيسية</button>
+      <button data-page="workers">العمال</button>
+      <button data-page="sites">المواقع</button>
+      <button data-page="assignments">التوزيعات</button>
+      <button data-page="attendance">الحضور</button>
+      <button data-page="reports">التقارير</button>
+      <button data-page="settings">الإعدادات</button>
+    </nav>
 
-      <main class="content">
-        <section id="dashboardPage">
-          <h1 class="page-title">الرئيسية</h1>
-          <div class="stats-grid">
-            <div class="card"><h3>إجمالي العمال</h3><div id="workerCount">0</div></div>
-            <div class="card"><h3>عمال اليوم</h3><div id="todayCount">0</div></div>
-            <div class="card"><h3>الحضور</h3><div id="presentCount">0</div></div>
-            <div class="card"><h3>ساعات اليوم</h3><div id="todayHours">0</div></div>
-          </div>
-          <div id="dashboardMessage" class="message"></div>
-        </section>
+    <main>
 
-        <section id="workersPage" class="hidden">
-          <h1 class="page-title">إدارة العمال</h1>
-          <div class="card">
-            <h2>إضافة عامل جديد</h2>
-            <form id="workerForm">
-              <label for="workerName">اسم العامل</label>
-              <input id="workerName" required>
-              <label for="workerPhone">رقم الهاتف</label>
-              <input id="workerPhone" type="tel">
-              <label for="workerNotes">ملاحظات</label>
-              <textarea id="workerNotes"></textarea>
-              <button type="submit">إضافة العامل</button>
-              <p id="workerMessage"></p>
-            </form>
-          </div>
-          <div class="card">
-            <h2>قائمة العمال</h2>
-            <input id="workerSearch" placeholder="ابحث عن عامل">
-            <div id="workersList"></div>
-          </div>
-        </section>
+      <section id="dashboardPage" class="page">
+        <h2>الرئيسية</h2>
+        <div id="dashboardContent"></div>
+      </section>
 
-        <section id="sitesPage" class="hidden">
-          <h1 class="page-title">مواقع العمل</h1>
-          <div class="stats-grid">
-            <div class="card"><h3>الموقع الأول</h3><div id="site1Count">0</div></div>
-            <div class="card"><h3>الموقع الثاني</h3><div id="site2Count">0</div></div>
-            <div class="card"><h3>الموقع الثالث</h3><div id="site3Count">0</div></div>
-          </div>
-        </section>
+      <section id="workersPage" class="page hidden">
+        <h2>إدارة العمال</h2>
 
-        <section id="assignmentsPage" class="hidden">
-          <h1 class="page-title">التوزيعات اليومية</h1>
-          <div class="card">
-            <form id="assignmentForm">
-              <label for="assignmentDate">تاريخ العمل</label>
-              <input id="assignmentDate" type="date" required>
-              <label for="assignmentWorker">العامل</label>
-              <select id="assignmentWorker" required></select>
-              <label for="assignmentSite">موقع العمل</label>
-              <select id="assignmentSite" required></select>
-              <button type="submit">إضافة للتوزيعة</button>
-              <p id="assignmentMessage"></p>
-            </form>
-          </div>
-          <div class="card"><div id="assignmentsList"></div></div>
-        </section>
+        <div class="panel">
+          <h3>إضافة عامل جديد</h3>
+          <form id="workerForm">
+            <input id="workerName" placeholder="اسم العامل" required>
+            <input id="workerPhone" placeholder="رقم الهاتف">
+            <textarea id="workerNotes" placeholder="ملاحظات"></textarea>
+            <button type="submit">إضافة العامل</button>
+          </form>
+        </div>
 
-        <section id="attendancePage" class="hidden">
-          <h1 class="page-title">الحضور والساعات</h1>
-          <div class="card">
-            <label for="attendanceDate">تاريخ العمل</label>
-            <input id="attendanceDate" type="date">
-            <div id="attendanceList" class="table-wrap"></div>
-          </div>
-        </section>
+        <input id="workerSearch" placeholder="ابحث عن عامل">
+        <div id="workersList"></div>
+      </section>
 
-        <section id="reportsPage" class="hidden">
-          <h1 class="page-title">التقارير</h1>
-          <div class="card">
-            <h2>التقرير الشهري</h2>
-            <label for="reportMonth">اختر الشهر</label>
-            <input id="reportMonth" type="month">
-            <div class="actions">
-              <button id="loadReport">عرض التقرير</button>
-              <button id="exportReport" class="secondary">تصدير Excel</button>
-            </div>
-            <div id="reportResults"></div>
-          </div>
-        </section>
+      <section id="sitesPage" class="page hidden">
+        <h2>مواقع العمل</h2>
+        <div id="sitesList"></div>
+      </section>
 
-        <section id="settingsPage" class="hidden">
-          <h1 class="page-title">الإعدادات</h1>
-          <div class="card">
-            <h2>إعدادات الدوام</h2>
-            <p>ساعات العمل الأساسية: 8 ساعات مدفوعة.</p>
-            <p>الاستراحة: نصف ساعة إضافية غير مخصومة.</p>
-            <p>أجرة الساعة الافتراضية: 35 شيكل.</p>
-            <p>الجمعة والسبت: عطلة افتراضية.</p>
-          </div>
-          <div class="card">
-            <h2>حالة الاتصال</h2>
-            <div id="connectionStatus" class="message">لم يتم فحص الاتصال بعد.</div>
-          </div>
-        </section>
-      </main>
-    </div>
+      <section id="assignmentsPage" class="page hidden">
+        <h2>توزيع العمال</h2>
+
+        <label for="assignmentDate">تاريخ التوزيع</label>
+        <input id="assignmentDate" type="date">
+
+        <div id="assignmentsContent"></div>
+      </section>
+
+      <section id="attendancePage" class="page hidden">
+        <h2>تسجيل الحضور</h2>
+
+        <label for="attendanceDate">التاريخ</label>
+        <input id="attendanceDate" type="date">
+
+        <div id="attendanceContent"></div>
+      </section>
+
+      <section id="reportsPage" class="page hidden">
+        <h2>التقارير</h2>
+
+        <label for="reportMonth">الشهر</label>
+        <input id="reportMonth" type="month">
+
+        <button id="loadReport">عرض التقرير</button>
+        <button id="exportReport" class="secondary">تصدير Excel</button>
+
+        <div id="reportContent"></div>
+      </section>
+
+      <section id="settingsPage" class="page hidden">
+        <h2>الإعدادات</h2>
+        <div id="settingsContent"></div>
+      </section>
+
+    </main>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js"></script>
-<script>
-document.addEventListener("DOMContentLoaded", function () {
-  const form = document.getElementById("loginForm");
-  const message = document.getElementById("loginMessage");
+  <script src="app.js?v=3"></script>
 
-  if (!form || !message) {
-    alert("لم يتم العثور على نموذج تسجيل الدخول");
-    return;
-  }
-
-  form.addEventListener("submit", function (event) {
-    event.preventDefault();
-    message.textContent = "زر تسجيل الدخول يعمل، وتم تحميل الاختبار بنجاح";
-    message.style.color = "green";
-  });
-});
-</script></body>
+</body>
 </html>
